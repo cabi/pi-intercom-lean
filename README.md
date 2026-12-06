@@ -6,31 +6,32 @@ A token-lean wrapper around [pi-intercom](https://github.com/nicobailon/pi-inter
 
 ## Token savings (o200k_base / gpt-4o)
 
-Measured with `npm run measure` against pi-intercom 0.18.1. "Declaration" = description + parameters JSON, sent with every request that lists tools; snippet + guidelines land in the system prompt.
+Measured with `npm run measure` against pi-intercom 0.19.0. "Declaration" = description + parameters JSON, sent with every request that lists tools; snippet + guidelines land in the system prompt.
 
 ### Main session
 
 | Tool | Description | Parameters | Snippet+guidelines | Total |
 |---|---|---|---|---|
-| upstream `intercom` | 413 tok (1,687 ch) | 563 tok (2,410 ch) | 25 tok | 1,001 tok |
-| lean `intercom` | 259 tok (1,266 ch) | 196 tok (788 ch) | 18 tok | 473 tok |
+| upstream `intercom` | 456 tok (1,853 ch) | 671 tok (2,872 ch) | 25 tok | 1,152 tok |
+| lean `intercom` | 274 tok (1,329 ch) | 252 tok (1,031 ch) | 18 tok | 544 tok |
 
-**53% saved (528 tokens per request).**
+**53% saved (608 tokens per request).**
 
 ### Subagent session
 
 | Tool | Description | Parameters | Snippet+guidelines | Total |
 |---|---|---|---|---|
-| upstream `intercom` | 413 tok | 563 tok | 25 tok | 1,001 tok |
+| upstream `intercom` | 456 tok | 671 tok | 25 tok | 1,152 tok |
 | upstream `contact_supervisor` | 95 tok | 231 tok | 130 tok | 456 tok |
-| lean `intercom` (includes supervisor ops) | 303 tok (1,515 ch) | 262 tok (1,051 ch) | 27 tok | 592 tok |
+| lean `intercom` (includes supervisor ops) | 318 tok (1,578 ch) | 318 tok (1,294 ch) | 27 tok | 663 tok |
 
-**59% saved (865 tokens per request).**
+**59% saved (945 tokens per request).**
 
 ## How it works
 
 - Loads upstream through a `Proxy` that intercepts `registerTool`, collects the definitions, and re-registers one lean tool that routes each `op` to the original upstream `execute`. Commands (`/intercom`, `/alias`, `/handover`, …), the `alt+m` shortcut, and event wiring pass through untouched.
-- Common parameters stay in the schema; rare ones (`attachments`, `interview`) pass as JSON strings, validated before forwarding.
+- Common parameters stay in the schema; rare ones (`attachments`, `interview`) pass as JSON strings, validated before forwarding. Upstream 0.19.0's `noWake` (send), `workspaceId` and `tabId` (list filters) are in the schema and forwarded like the rest.
+- Upstream's `toolExposure: "deferred"` setting is honored: the lean tool inherits the exposure of the upstream `intercom` tool, so in deferred mode its declaration leaves the prompt and it is called from a codemode script (`tools.intercom({ op: "list" })`). Because both upstream tools are merged, that also makes the supervisor op deferred in subagent sessions (upstream keeps `contact_supervisor` direct).
 - `op: help` prints the full upstream description, snippet, guidelines, and parameters for the matching tool.
 - The tool list can't change mid-session: `setActiveTools` (and any dynamic tool activation) is blocked, since upstream registers its tools once at load.
 - Safe fill-ins before validation: `action: X` → `op: X`, a supervisor `reason` used as `op` → `op: supervisor`, tool-name aliases (`intercom`, `contact_supervisor`), and structured `attachments`/`interview` values are JSON-encoded. Anything ambiguous returns a clear error instead of a guess.

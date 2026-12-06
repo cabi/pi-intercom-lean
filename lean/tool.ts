@@ -15,7 +15,7 @@
  * kept. The upstream renderers are reused so the UI stays identical.
  */
 
-import { defineTool } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ToolExposure } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Text } from "@earendil-works/pi-tui";
 import { createRequire } from "node:module";
@@ -32,6 +32,7 @@ export const SUPERVISOR_TOOL_NAME = "contact_supervisor";
 export type UpstreamTool = {
   name: string;
   label?: string;
+  exposure?: ToolExposure;
   description: string;
   promptSnippet?: string;
   promptGuidelines?: string[];
@@ -55,6 +56,9 @@ const INTERCOM_FIELDS = [
   "cwd",
   "openProjectPaneIfMissing",
   "focus",
+  "noWake",
+  "workspaceId",
+  "tabId",
 ] as const;
 
 const SUPERVISOR_FIELDS = ["reason", "message", "interview"] as const;
@@ -83,7 +87,7 @@ function leanDescription(hasSupervisor: boolean): string {
   const paragraphs = [
     "Communicate with other pi sessions running on this machine.",
     'Address a session by name, full session ID, or the short id shown in parentheses by list (a leading ID prefix is enough; with no exact name or ID match, a leading name prefix shared by exactly one connected session also resolves, otherwise use the full name); prefer the short id when two sessions share a name, re-list before reusing an ID, and skip a target that resolves to self.',
-    'list and list-cwd show sessions; cwd filters by directory ("." is the current cwd). send delivers without waiting; ask waits for the reply. handover summarizes this session with the current model and sends it to the target, which acts on it; message is the optional next task. reply answers the active or single pending ask (to disambiguates). cancel requests cancellation of a sent message (messageId). pending lists unresolved inbound asks; status shows connection state.',
+    'list and list-cwd show sessions; cwd filters by directory ("." is the current cwd), and workspaceId/tabId narrow list to a Herdr workspace or tab. send delivers without waiting; ask waits for the reply. handover summarizes this session with the current model and sends it to the target, which acts on it; message is the optional next task. reply answers the active or single pending ask (to disambiguates). cancel requests cancellation of a sent message (messageId). pending lists unresolved inbound asks; status shows connection state.',
     "For send, ask, and handover, cwd scopes target lookup to that directory; omit to to target the sole live session there, and openProjectPaneIfMissing opens a visible Herdr project pane with a new Pi session when none is live there (focus focuses the pane).",
   ];
   if (hasSupervisor) {
@@ -110,6 +114,14 @@ function leanParameters(hasSupervisor: boolean): any {
     cwd: Type.Optional(Type.String()),
     openProjectPaneIfMissing: Type.Optional(Type.Boolean()),
     focus: Type.Optional(Type.Boolean()),
+    noWake: Type.Optional(
+      Type.Boolean({
+        description:
+          "send only: deliver without starting a turn in an idle receiver (it reads the message on its next turn); ignored when the send answers an ask",
+      }),
+    ),
+    workspaceId: Type.Optional(Type.String()),
+    tabId: Type.Optional(Type.String()),
     replyTo: Type.Optional(Type.String()),
     messageId: Type.Optional(Type.String()),
     supersedes: Type.Optional(
@@ -227,10 +239,12 @@ function tryParseJson(value: unknown): unknown {
 export function buildLeanTool(tools: Map<string, UpstreamTool>) {
   // Frozen at build time: the tool list cannot change mid-session.
   const hasSupervisor = tools.has(SUPERVISOR_TOOL_NAME);
+  const intercom = tools.get(INTERCOM_TOOL_NAME);
 
   return defineTool({
     name: INTERCOM_TOOL_NAME,
     label: "Intercom",
+    ...(intercom?.exposure ? { exposure: intercom.exposure } : {}),
     description: leanDescription(hasSupervisor),
     promptSnippet: leanSnippet(hasSupervisor),
     parameters: leanParameters(hasSupervisor),
@@ -297,7 +311,9 @@ export function buildLeanTool(tools: Map<string, UpstreamTool>) {
 
     renderResult(result, options, theme, context) {
       const details = (result as { details?: Record<string, unknown> })?.details;
-      const isSupervisor = details !== undefined && ("structuredReplyParseError" in details || "reason" in details);
+      // Only supervisor results carry a structured reply (or its parse error); intercom
+      // failures carry `reason` too (e.g. closed asks), so that key cannot route.
+      const isSupervisor = details !== undefined && ("structuredReplyParseError" in details || "structuredReply" in details);
       const tool = isSupervisor ? tools.get(SUPERVISOR_TOOL_NAME) : tools.get(INTERCOM_TOOL_NAME);
       if (!tool?.renderResult) return new Text("", 0, 0);
       return tool.renderResult(result, options, theme, context);

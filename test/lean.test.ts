@@ -41,11 +41,12 @@ test("lean texts obey the trimming rules", async () => {
   }
   // Parameter descriptions kept only where names are unclear or shapes are inline.
   const props = (lean.parameters as { properties: Record<string, { description?: string }> }).properties;
-  for (const field of ["to", "message", "cwd", "replyTo", "messageId", "focus", "openProjectPaneIfMissing", "reason", "topic", "op"]) {
+  for (const field of ["to", "message", "cwd", "replyTo", "messageId", "focus", "openProjectPaneIfMissing", "workspaceId", "tabId", "reason", "topic", "op"]) {
     assert.equal(props[field]?.description, undefined, `${field} has no description`);
   }
   assert.ok(props.attachments?.description?.startsWith("JSON"));
   assert.ok(props.interview?.description?.startsWith("JSON"));
+  assert.match(props.noWake?.description ?? "", /^send only/);
 });
 
 test("every intercom op reaches upstream intercom.execute with op mapped to action", async () => {
@@ -54,9 +55,9 @@ test("every intercom op reaches upstream intercom.execute with op mapped to acti
   const lean = buildLeanTool(upstream);
 
   const samples: Record<string, Record<string, unknown>> = {
-    list: {},
+    list: { workspaceId: "ws-1", tabId: "tab-1" },
     "list-cwd": { cwd: "/tmp" },
-    send: { to: "peer", message: "hi" },
+    send: { to: "peer", message: "hi", noWake: true },
     ask: { to: "peer", message: "q?" },
     handover: { to: "peer", message: "next task" },
     reply: { message: "answer" },
@@ -255,4 +256,31 @@ test("execute survives prepareArguments being bypassed: raw structures forward a
 
   const bad = await lean.execute("call-3", { op: "send", to: "p", message: "m", attachments: 42 }, undefined, undefined, CTX_STUB);
   assert.match((bad as AnyResult).content[0].text, /'attachments' must be a JSON string or array\/object/);
+});
+
+test("lean tool mirrors upstream's exposure setting on the merged tool", async () => {
+  const upstream = await loadUpstreamTools("subagent");
+  const lean = buildLeanTool(upstream);
+  assert.equal(lean.exposure, upstream.get(INTERCOM_TOOL_NAME)!.exposure, "same exposure as upstream intercom (default: direct)");
+
+  const deferred = new Map(upstream);
+  deferred.set(INTERCOM_TOOL_NAME, { ...upstream.get(INTERCOM_TOOL_NAME)!, exposure: "deferred" });
+  assert.equal(buildLeanTool(deferred).exposure, "deferred", "toolExposure: deferred is forwarded, so the lean tool is reached from codemode only");
+});
+
+test("renderResult routes on the structured-reply keys, not on reason", async () => {
+  const upstream = await loadUpstreamTools("subagent");
+  const calls = spyTools(upstream);
+  const lean = buildLeanTool(upstream);
+  const theme = { fg: (_c: string, s: string) => s, bold: (s: string) => s };
+  const render = (details: Record<string, unknown>) =>
+    lean.renderResult({ content: [{ type: "text", text: "x" }], details }, { isPartial: false, expanded: false }, theme as never, {
+      state: {},
+    } as never) as AnyResult;
+
+  // Intercom failures carry `reason` too (closed ask, "Session not found") and must keep the intercom renderer.
+  assert.equal(render({ error: true, reason: "Reply target does not match a pending ask" }).tool, INTERCOM_TOOL_NAME);
+  assert.equal(render({ messageId: "m-1", delivered: true }).tool, INTERCOM_TOOL_NAME);
+  assert.equal(render({ structuredReply: { ok: true } }).tool, SUPERVISOR_TOOL_NAME);
+  assert.equal(render({ structuredReplyParseError: "bad json" }).tool, SUPERVISOR_TOOL_NAME);
 });

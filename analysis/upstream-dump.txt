@@ -3,11 +3,11 @@
     {
       "name": "intercom",
       "label": "Intercom",
-      "descriptionChars": 1687,
+      "descriptionChars": 1853,
       "promptSnippetChars": 119,
       "promptGuidelinesChars": 0,
-      "parametersChars": 2410,
-      "total": 4216
+      "parametersChars": 2872,
+      "total": 4844
     }
   ],
   "subagent": [
@@ -23,11 +23,11 @@
     {
       "name": "intercom",
       "label": "Intercom",
-      "descriptionChars": 1687,
+      "descriptionChars": 1853,
       "promptSnippetChars": 119,
       "promptGuidelinesChars": 0,
-      "parametersChars": 2410,
-      "total": 4216
+      "parametersChars": 2872,
+      "total": 4844
     }
   ]
 }
@@ -46,6 +46,7 @@ Usage:
   intercom({ action: "list-cwd" })                → List sessions in the current working directory
   intercom({ action: "list-cwd", cwd: "/path" })  → List sessions in a specific directory
   intercom({ action: "send", to: "name-or-id", message: "..." })  → Send message
+  intercom({ action: "send", to: "name-or-id", message: "...", noWake: true }) → Information only: an idle receiver reads it on its next turn instead of starting one
   intercom({ action: "send", cwd: "/path", openProjectPaneIfMissing: true, message: "..." }) → Open a visible Herdr project pane when needed, then send
   intercom({ action: "ask", to: "name-or-id", message: "..." })   → Ask and wait for reply
   intercom({ action: "handover", to: "name-or-id", message: "next task" }) → Summarize this session and hand it over; the receiver acts on it
@@ -145,6 +146,18 @@ undefined
     "focus": {
       "type": "boolean",
       "description": "For openProjectPaneIfMissing, focus the new Herdr pane. Defaults to true."
+    },
+    "workspaceId": {
+      "type": "string",
+      "description": "For 'list': only show peers in this Herdr workspace ID."
+    },
+    "tabId": {
+      "type": "string",
+      "description": "For 'list': only show peers in this Herdr tab ID."
+    },
+    "noWake": {
+      "type": "boolean",
+      "description": "For 'send' only: true delivers the message without starting a turn in an idle receiver; it reads the message on its next turn. Use for information that needs no action or reply. Ignored when the send is a reply to an ask."
     }
   }
 }
@@ -250,6 +263,7 @@ Usage:
   intercom({ action: "list-cwd" })                → List sessions in the current working directory
   intercom({ action: "list-cwd", cwd: "/path" })  → List sessions in a specific directory
   intercom({ action: "send", to: "name-or-id", message: "..." })  → Send message
+  intercom({ action: "send", to: "name-or-id", message: "...", noWake: true }) → Information only: an idle receiver reads it on its next turn instead of starting one
   intercom({ action: "send", cwd: "/path", openProjectPaneIfMissing: true, message: "..." }) → Open a visible Herdr project pane when needed, then send
   intercom({ action: "ask", to: "name-or-id", message: "..." })   → Ask and wait for reply
   intercom({ action: "handover", to: "name-or-id", message: "next task" }) → Summarize this session and hand it over; the receiver acts on it
@@ -349,6 +363,18 @@ undefined
     "focus": {
       "type": "boolean",
       "description": "For openProjectPaneIfMissing, focus the new Herdr pane. Defaults to true."
+    },
+    "workspaceId": {
+      "type": "string",
+      "description": "For 'list': only show peers in this Herdr workspace ID."
+    },
+    "tabId": {
+      "type": "string",
+      "description": "For 'list': only show peers in this Herdr tab ID."
+    },
+    "noWake": {
+      "type": "boolean",
+      "description": "For 'send' only: true delivers the message without starting a turn in an idle receiver; it reads the message on its next turn. Use for information that needs no action or reply. Ignored when the send is a reply to an ask."
     }
   }
 }
