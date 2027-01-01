@@ -3,11 +3,11 @@
     {
       "name": "intercom",
       "label": "Intercom",
-      "descriptionChars": 1853,
+      "descriptionChars": 2211,
       "promptSnippetChars": 119,
       "promptGuidelinesChars": 0,
-      "parametersChars": 2872,
-      "total": 4844
+      "parametersChars": 3205,
+      "total": 5535
     }
   ],
   "subagent": [
@@ -23,18 +23,18 @@
     {
       "name": "intercom",
       "label": "Intercom",
-      "descriptionChars": 1853,
+      "descriptionChars": 2211,
       "promptSnippetChars": 119,
       "promptGuidelinesChars": 0,
-      "parametersChars": 2872,
-      "total": 4844
+      "parametersChars": 3205,
+      "total": 5535
     }
   ]
 }
 
 ===== plain / intercom =====
 --- description ---
-Send a message to another pi session running on this machine.
+Send a message to another pi session on this machine, or on another machine over SSH.
 Use this to communicate findings, request help, or coordinate work with other sessions.
 
 Target a session by name, full session ID, or the short id shown in parentheses
@@ -46,11 +46,14 @@ Usage:
   intercom({ action: "list-cwd" })                → List sessions in the current working directory
   intercom({ action: "list-cwd", cwd: "/path" })  → List sessions in a specific directory
   intercom({ action: "send", to: "name-or-id", message: "..." })  → Send message
+  intercom({ action: "list-remote" })             → List saved Herdr machines
+  intercom({ action: "list-remote", machine: "box" }) → List the sessions on another machine
+  intercom({ action: "send", to: "session-id@box", message: "..." }) → Send to a session on another machine over SSH, at an address from list-remote
   intercom({ action: "send", to: "name-or-id", message: "...", noWake: true }) → Information only: an idle receiver reads it on its next turn instead of starting one
-  intercom({ action: "send", cwd: "/path", openProjectPaneIfMissing: true, message: "..." }) → Open a visible Herdr project pane when needed, then send
+  intercom({ action: "send", cwd: "/path", openProjectPaneIfMissing: true, message: "..." }) → Open a visible Herdr or Rex project pane when needed, then send
   intercom({ action: "ask", to: "name-or-id", message: "..." })   → Ask and wait for reply
   intercom({ action: "handover", to: "name-or-id", message: "next task" }) → Summarize this session and hand it over; the receiver acts on it
-  intercom({ action: "handover", cwd: "/path", openProjectPaneIfMissing: true }) → Hand over to the session in that project, opening a Herdr pane when needed
+  intercom({ action: "handover", cwd: "/path", openProjectPaneIfMissing: true }) → Hand over to the session in that project, opening a Herdr or Rex pane when needed
   intercom({ action: "cancel", messageId: "..." })                 → Request cancellation of a sent message
   intercom({ action: "reply", message: "..." })                      → Reply to the active/single pending ask
   intercom({ action: "pending" })                                      → List unresolved inbound asks
@@ -71,6 +74,7 @@ undefined
       "enum": [
         "list",
         "list-cwd",
+        "list-remote",
         "send",
         "ask",
         "handover",
@@ -79,7 +83,7 @@ undefined
         "status",
         "cancel"
       ],
-      "description": "Action: 'list', 'list-cwd', 'send', 'ask', 'handover', 'reply', 'pending', 'status', or 'cancel'. 'handover' summarizes this session with the current model and sends it to the target, which acts on it; 'message' is the optional next task."
+      "description": "Action: 'list', 'list-cwd', 'list-remote', 'send', 'ask', 'handover', 'reply', 'pending', 'status', or 'cancel'. 'handover' summarizes this session with the current model and sends it to the target, which acts on it; 'message' is the optional next task."
     },
     "to": {
       "type": "string",
@@ -141,19 +145,23 @@ undefined
     },
     "openProjectPaneIfMissing": {
       "type": "boolean",
-      "description": "For send/ask/handover with cwd, open a visible Herdr project pane and launch Pi there when no matching live session is connected."
+      "description": "For send/ask/handover with cwd, open a visible Herdr or Rex project pane and launch Pi there when no matching live session is connected."
     },
     "focus": {
       "type": "boolean",
-      "description": "For openProjectPaneIfMissing, focus the new Herdr pane. Defaults to true."
+      "description": "For openProjectPaneIfMissing, focus the new pane. Defaults to true."
     },
     "workspaceId": {
       "type": "string",
-      "description": "For 'list': only show peers in this Herdr workspace ID."
+      "description": "For 'list': only show peers in this workspace: a Herdr workspace or Rex session ID, the first bracketed ID in a `list` location."
     },
     "tabId": {
       "type": "string",
-      "description": "For 'list': only show peers in this Herdr tab ID."
+      "description": "For 'list': only show peers in this tab: a Herdr tab or Rex window ID, the second bracketed ID in a `list` location."
+    },
+    "machine": {
+      "type": "string",
+      "description": "For 'list-remote' only: the saved Herdr machine or SSH host whose sessions to list. Omit to list saved Herdr machines."
     },
     "noWake": {
       "type": "boolean",
@@ -251,7 +259,7 @@ Subagent-only: contact the supervisor for decisions, structured interviews, or m
 
 ===== subagent / intercom =====
 --- description ---
-Send a message to another pi session running on this machine.
+Send a message to another pi session on this machine, or on another machine over SSH.
 Use this to communicate findings, request help, or coordinate work with other sessions.
 
 Target a session by name, full session ID, or the short id shown in parentheses
@@ -263,11 +271,14 @@ Usage:
   intercom({ action: "list-cwd" })                → List sessions in the current working directory
   intercom({ action: "list-cwd", cwd: "/path" })  → List sessions in a specific directory
   intercom({ action: "send", to: "name-or-id", message: "..." })  → Send message
+  intercom({ action: "list-remote" })             → List saved Herdr machines
+  intercom({ action: "list-remote", machine: "box" }) → List the sessions on another machine
+  intercom({ action: "send", to: "session-id@box", message: "..." }) → Send to a session on another machine over SSH, at an address from list-remote
   intercom({ action: "send", to: "name-or-id", message: "...", noWake: true }) → Information only: an idle receiver reads it on its next turn instead of starting one
-  intercom({ action: "send", cwd: "/path", openProjectPaneIfMissing: true, message: "..." }) → Open a visible Herdr project pane when needed, then send
+  intercom({ action: "send", cwd: "/path", openProjectPaneIfMissing: true, message: "..." }) → Open a visible Herdr or Rex project pane when needed, then send
   intercom({ action: "ask", to: "name-or-id", message: "..." })   → Ask and wait for reply
   intercom({ action: "handover", to: "name-or-id", message: "next task" }) → Summarize this session and hand it over; the receiver acts on it
-  intercom({ action: "handover", cwd: "/path", openProjectPaneIfMissing: true }) → Hand over to the session in that project, opening a Herdr pane when needed
+  intercom({ action: "handover", cwd: "/path", openProjectPaneIfMissing: true }) → Hand over to the session in that project, opening a Herdr or Rex pane when needed
   intercom({ action: "cancel", messageId: "..." })                 → Request cancellation of a sent message
   intercom({ action: "reply", message: "..." })                      → Reply to the active/single pending ask
   intercom({ action: "pending" })                                      → List unresolved inbound asks
@@ -288,6 +299,7 @@ undefined
       "enum": [
         "list",
         "list-cwd",
+        "list-remote",
         "send",
         "ask",
         "handover",
@@ -296,7 +308,7 @@ undefined
         "status",
         "cancel"
       ],
-      "description": "Action: 'list', 'list-cwd', 'send', 'ask', 'handover', 'reply', 'pending', 'status', or 'cancel'. 'handover' summarizes this session with the current model and sends it to the target, which acts on it; 'message' is the optional next task."
+      "description": "Action: 'list', 'list-cwd', 'list-remote', 'send', 'ask', 'handover', 'reply', 'pending', 'status', or 'cancel'. 'handover' summarizes this session with the current model and sends it to the target, which acts on it; 'message' is the optional next task."
     },
     "to": {
       "type": "string",
@@ -358,19 +370,23 @@ undefined
     },
     "openProjectPaneIfMissing": {
       "type": "boolean",
-      "description": "For send/ask/handover with cwd, open a visible Herdr project pane and launch Pi there when no matching live session is connected."
+      "description": "For send/ask/handover with cwd, open a visible Herdr or Rex project pane and launch Pi there when no matching live session is connected."
     },
     "focus": {
       "type": "boolean",
-      "description": "For openProjectPaneIfMissing, focus the new Herdr pane. Defaults to true."
+      "description": "For openProjectPaneIfMissing, focus the new pane. Defaults to true."
     },
     "workspaceId": {
       "type": "string",
-      "description": "For 'list': only show peers in this Herdr workspace ID."
+      "description": "For 'list': only show peers in this workspace: a Herdr workspace or Rex session ID, the first bracketed ID in a `list` location."
     },
     "tabId": {
       "type": "string",
-      "description": "For 'list': only show peers in this Herdr tab ID."
+      "description": "For 'list': only show peers in this tab: a Herdr tab or Rex window ID, the second bracketed ID in a `list` location."
+    },
+    "machine": {
+      "type": "string",
+      "description": "For 'list-remote' only: the saved Herdr machine or SSH host whose sessions to list. Omit to list saved Herdr machines."
     },
     "noWake": {
       "type": "boolean",

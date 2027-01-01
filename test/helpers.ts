@@ -3,6 +3,9 @@
  * upstream pi-intercom extension in main or subagent mode.
  */
 
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { makeCollectingProxy } from "../index.ts";
 import type { UpstreamTool } from "../lean/tool.ts";
 
@@ -61,8 +64,13 @@ const SUBAGENT_ENV_KEYS = [
  * tools it registers against a mock pi. Subagent mode sets the env vars
  * upstream's readChildOrchestratorMetadata requires (and clears
  * PI_SUBAGENT_SUPERVISOR_CHANNEL_DIR which would suppress contact_supervisor).
+ * With `toolExposure`, upstream reads that setting from a temporary agent
+ * dir's intercom/config.json instead of the host's config.
  */
-export async function loadUpstreamTools(mode: "main" | "subagent"): Promise<Map<string, UpstreamTool>> {
+export async function loadUpstreamTools(
+  mode: "main" | "subagent",
+  options: { toolExposure?: "direct" | "codemode" | "deferred" } = {},
+): Promise<Map<string, UpstreamTool>> {
   const saved = Object.fromEntries(SUBAGENT_ENV_KEYS.map((key) => [key, process.env[key]]));
   for (const key of SUBAGENT_ENV_KEYS) delete process.env[key];
   if (mode === "subagent") {
@@ -70,6 +78,14 @@ export async function loadUpstreamTools(mode: "main" | "subagent"): Promise<Map<
     process.env.PI_SUBAGENT_RUN_ID = "run-1";
     process.env.PI_SUBAGENT_CHILD_AGENT = "worker";
     process.env.PI_SUBAGENT_CHILD_INDEX = "0";
+  }
+  const savedAgentDir = process.env.PI_CODING_AGENT_DIR;
+  let configDir: string | undefined;
+  if (options.toolExposure !== undefined) {
+    configDir = mkdtempSync(join(tmpdir(), "pi-intercom-lean-test-"));
+    mkdirSync(join(configDir, "intercom"));
+    writeFileSync(join(configDir, "intercom", "config.json"), JSON.stringify({ toolExposure: options.toolExposure }));
+    process.env.PI_CODING_AGENT_DIR = configDir;
   }
   try {
     const mod = await import(`../node_modules/pi-intercom/index.ts?lean-test=${mode}-${importCounter++}`);
@@ -82,9 +98,13 @@ export async function loadUpstreamTools(mode: "main" | "subagent"): Promise<Map<
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    if (configDir !== undefined) {
+      if (savedAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = savedAgentDir;
+      rmSync(configDir, { recursive: true, force: true });
+    }
   }
 }
-
 export type SpiedCall = { tool: string; params: Record<string, unknown> };
 
 /**

@@ -18,6 +18,7 @@
 export const INTERCOM_ACTIONS = [
   "list",
   "list-cwd",
+  "list-remote",
   "send",
   "ask",
   "handover",

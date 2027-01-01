@@ -41,12 +41,16 @@ test("lean texts obey the trimming rules", async () => {
   }
   // Parameter descriptions kept only where names are unclear or shapes are inline.
   const props = (lean.parameters as { properties: Record<string, { description?: string }> }).properties;
-  for (const field of ["to", "message", "cwd", "replyTo", "messageId", "focus", "openProjectPaneIfMissing", "workspaceId", "tabId", "reason", "topic", "op"]) {
+  for (const field of ["to", "message", "cwd", "replyTo", "messageId", "focus", "openProjectPaneIfMissing", "workspaceId", "tabId", "machine", "reason", "topic", "op"]) {
     assert.equal(props[field]?.description, undefined, `${field} has no description`);
   }
   assert.ok(props.attachments?.description?.startsWith("JSON"));
   assert.ok(props.interview?.description?.startsWith("JSON"));
   assert.match(props.noWake?.description ?? "", /^send only/);
+
+  // 0.21.0 call-shape rules made it into the trimmed text.
+  assert.match(lean.description, /list-remote/);
+  assert.match(lean.description, /<session-id>@machine/);
 });
 
 test("every intercom op reaches upstream intercom.execute with op mapped to action", async () => {
@@ -57,6 +61,7 @@ test("every intercom op reaches upstream intercom.execute with op mapped to acti
   const samples: Record<string, Record<string, unknown>> = {
     list: { workspaceId: "ws-1", tabId: "tab-1" },
     "list-cwd": { cwd: "/tmp" },
+    "list-remote": { machine: "box" },
     send: { to: "peer", message: "hi", noWake: true },
     ask: { to: "peer", message: "q?" },
     handover: { to: "peer", message: "next task" },
@@ -163,7 +168,7 @@ test("help returns the full upstream description and parameters", async () => {
   assert.ok(text.includes(upstreamIntercom.description), "full upstream description is included");
   assert.ok(text.includes(upstreamIntercom.promptSnippet!));
   assert.ok(text.includes("parameters:"));
-  for (const field of ["action", "supersedes", "retryOf", "openProjectPaneIfMissing"]) {
+  for (const field of ["action", "list-remote", "supersedes", "retryOf", "openProjectPaneIfMissing", "machine"]) {
     assert.ok(text.includes(`"${field}"`), `parameters JSON includes ${field}`);
   }
 
@@ -266,6 +271,26 @@ test("lean tool mirrors upstream's exposure setting on the merged tool", async (
   const deferred = new Map(upstream);
   deferred.set(INTERCOM_TOOL_NAME, { ...upstream.get(INTERCOM_TOOL_NAME)!, exposure: "deferred" });
   assert.equal(buildLeanTool(deferred).exposure, "deferred", "toolExposure: deferred is forwarded, so the lean tool is reached from codemode only");
+});
+
+test("codemode exposure forwards upstream's namespace with lean instructions", async () => {
+  const upstream = await loadUpstreamTools("main", { toolExposure: "codemode" });
+  const upstreamIntercom = upstream.get(INTERCOM_TOOL_NAME)!;
+  assert.equal(upstreamIntercom.exposure, "codemode");
+  const upstreamNamespace = upstreamIntercom.namespace;
+  assert.ok(upstreamNamespace, "upstream 0.21.0+ attaches a namespace under toolExposure codemode");
+
+  const lean = buildLeanTool(upstream);
+  assert.equal(lean.exposure, "codemode");
+  assert.equal(lean.namespace?.name, upstreamNamespace.name);
+  assert.equal(lean.namespace?.description, upstreamNamespace.description);
+  assert.match(lean.namespace?.instructions ?? "", /tools\.intercom\(\{ op: "list" \}\)/);
+  assert.match(lean.namespace?.instructions ?? "", /op: "reply"/);
+  assert.doesNotMatch(lean.namespace?.instructions ?? "", /action:/);
+  assert.doesNotMatch(lean.namespace!.instructions, /\b(MUST|NEVER|ALWAYS|IMPORTANT)\b|[A-Z]{5,}/);
+
+  // Outside codemode upstream sends no namespace, and neither does the lean tool.
+  assert.equal(buildLeanTool(await loadUpstreamTools("main")).namespace, undefined);
 });
 
 test("renderResult routes on the structured-reply keys, not on reason", async () => {

@@ -2,9 +2,8 @@
  * The lean tool: one merged `intercom` tool that forwards to the upstream
  * pi-intercom tools collected by the proxy in index.ts.
  *
- * - ops list / list-cwd / send / ask / handover / reply / pending / status /
- *   cancel forward to upstream's `intercom` execute with `op` mapped back to
- *   its `action` parameter;
+ * - ops list / list-cwd / list-remote / send / ask / handover / reply / pending /
+ *   status / cancel forward to upstream's `intercom` execute with `op` mapped back to
  * - op supervisor (only when upstream registered `contact_supervisor`, i.e. in
  *   subagent sessions) forwards to that tool;
  * - op help returns the full upstream description, snippet, guidelines, and
@@ -15,7 +14,7 @@
  * kept. The upstream renderers are reused so the UI stays identical.
  */
 
-import { defineTool, type ToolExposure } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ToolExposure, type ToolNamespace } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Text } from "@earendil-works/pi-tui";
 import { createRequire } from "node:module";
@@ -33,6 +32,8 @@ export type UpstreamTool = {
   name: string;
   label?: string;
   exposure?: ToolExposure;
+  // Only present when upstream runs with toolExposure "codemode" (pi-intercom 0.21.0+).
+  namespace?: ToolNamespace;
   description: string;
   promptSnippet?: string;
   promptGuidelines?: string[];
@@ -59,6 +60,7 @@ const INTERCOM_FIELDS = [
   "noWake",
   "workspaceId",
   "tabId",
+  "machine",
 ] as const;
 
 const SUPERVISOR_FIELDS = ["reason", "message", "interview"] as const;
@@ -85,10 +87,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function leanDescription(hasSupervisor: boolean): string {
   const paragraphs = [
-    "Communicate with other pi sessions running on this machine.",
+    "Communicate with other pi sessions on this machine, or on another machine over SSH.",
     'Address a session by name, full session ID, or the short id shown in parentheses by list (a leading ID prefix is enough; with no exact name or ID match, a leading name prefix shared by exactly one connected session also resolves, otherwise use the full name); prefer the short id when two sessions share a name, re-list before reusing an ID, and skip a target that resolves to self.',
-    'list and list-cwd show sessions; cwd filters by directory ("." is the current cwd), and workspaceId/tabId narrow list to a Herdr workspace or tab. send delivers without waiting; ask waits for the reply. handover summarizes this session with the current model and sends it to the target, which acts on it; message is the optional next task. reply answers the active or single pending ask (to disambiguates). cancel requests cancellation of a sent message (messageId). pending lists unresolved inbound asks; status shows connection state.',
-    "For send, ask, and handover, cwd scopes target lookup to that directory; omit to to target the sole live session there, and openProjectPaneIfMissing opens a visible Herdr project pane with a new Pi session when none is live there (focus focuses the pane).",
+    "To reach a session on another machine, address it as name@machine or <session-id>@machine (machine is a saved Herdr machine or an SSH host); use the <session-id>@machine address that list-remote shows, because a bare name can also match a different Herdr agent there. Only send and handover work across machines, and only with plain text (no ask, replyTo, attachments, supersedes, retryOf, noWake, cwd or openProjectPaneIfMissing).",
+    'list and list-cwd show sessions; cwd filters by directory ("." is the current cwd), workspaceId (a Herdr workspace or Rex session) and tabId (a Herdr tab or Rex window) narrow list to the first and second bracketed ID in a list location, and list-remote lists the saved Herdr machines, or with machine the sessions there. send delivers without waiting; ask waits for the reply. handover summarizes this session with the current model and sends it to the target, which acts on it; message is the optional next task. reply answers the active or single pending ask (to disambiguates). cancel requests cancellation of a sent message (messageId). pending lists unresolved inbound asks; status shows connection state.',
+    "For send, ask, and handover, cwd scopes target lookup to that directory; omit to to target the sole live session there, and openProjectPaneIfMissing opens a visible Herdr or Rex project pane with a new Pi session when none is live there (focus focuses the pane and defaults to true).",
   ];
   if (hasSupervisor) {
     paragraphs.push(
@@ -103,6 +106,20 @@ function leanSnippet(hasSupervisor: boolean): string {
   return hasSupervisor
     ? "Coordinate with other local pi sessions: list peers, send, ask, or hand over; subagents contact their supervisor via op supervisor."
     : "Coordinate with other local pi sessions: list peers, send, ask, or hand over.";
+}
+
+/**
+ * Upstream's codemode namespace (pi-intercom 0.21.0+, `toolExposure: "codemode"`)
+ * is what Pi lists in its codemode section instead of the tool itself. Its
+ * instructions call `action:`; the lean tool takes `op`, so the text is rewritten
+ * while name and description are kept.
+ */
+function leanNamespace(upstream: ToolNamespace): ToolNamespace {
+  return {
+    ...upstream,
+    instructions:
+      'Call tools.intercom({ op: "list" }) to see the other sessions, then send, ask or reply by session name or ID. Incoming messages arrive as chat messages; answer a waiting ask with tools.intercom({ op: "reply", message: "..." }). describeTool("intercom") shows every op and parameter; op "help" returns the full upstream documentation.',
+  };
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: TypeBox StringEnum input
@@ -122,6 +139,7 @@ function leanParameters(hasSupervisor: boolean): any {
     ),
     workspaceId: Type.Optional(Type.String()),
     tabId: Type.Optional(Type.String()),
+    machine: Type.Optional(Type.String()),
     replyTo: Type.Optional(Type.String()),
     messageId: Type.Optional(Type.String()),
     supersedes: Type.Optional(
@@ -245,6 +263,7 @@ export function buildLeanTool(tools: Map<string, UpstreamTool>) {
     name: INTERCOM_TOOL_NAME,
     label: "Intercom",
     ...(intercom?.exposure ? { exposure: intercom.exposure } : {}),
+    ...(intercom?.namespace ? { namespace: leanNamespace(intercom.namespace) } : {}),
     description: leanDescription(hasSupervisor),
     promptSnippet: leanSnippet(hasSupervisor),
     parameters: leanParameters(hasSupervisor),
